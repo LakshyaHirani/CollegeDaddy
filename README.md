@@ -1,63 +1,116 @@
-# CollegeDaddy
+# CollegeDaddy — Modular Architecture
 
-A university-first social network and marketplace for students.
+University-first student marketplace and campus social network.
 
 ## Stack
-- React + TypeScript + Vite
+- React 18 + TypeScript + Vite + React Router
 - Java 21 + Spring Boot 3
 - PostgreSQL + Flyway
-- Spring Security + stateless JWT + BCrypt
+- Spring Security + JWT + BCrypt
 - Docker Compose
 
-## Run locally
+## Run
 ```bash
 docker compose up --build
 ```
-Web: http://localhost:5173 · API: http://localhost:8080 · Health: http://localhost:8080/actuator/health
+Frontend: http://localhost:5173 · API: http://localhost:8080
 
-## Features in this iteration
-- Login and signup with university email-domain validation
-- Personalized scrolling home feed and campus search
-- Hybrid feed fanout: push distribution for normal accounts, pull-on-read for accounts above 5,000 followers
-- Profile viewing and editing (name, headline, bio, avatar URL)
-- Follow/unfollow API
-- Post creation, likes/unlikes and comments
-- Direct conversations and messages, with membership authorization
-- Privacy and notification settings
-- ADMIN-only user listing, account suspension/reactivation and post removal
-- Campus tenant isolation for profile discovery, follows, posts and messaging
+## Frontend structure
+```
+frontend/src/
+  api/http.ts                 # Shared typed HTTP client
+  auth/AuthContext.tsx        # Authentication state and token lifecycle
+  components/
+    AppLayout.tsx             # Shared navigation shell
+    PostCard.tsx              # Reusable feed post component
+    ProtectedRoute.tsx        # Authentication and admin route guards
+  pages/
+    HomePage.tsx
+    ProfilePage.tsx
+    SettingsPage.tsx
+    MessagesPage.tsx
+    LoginPage.tsx
+    SignupPage.tsx
+    AdminPage.tsx
+  App.tsx                     # URL route composition
+  types.ts
+```
 
-## Feed architecture
-On post creation, FeedService counts the author's followers. If the count is at or below 5,000, it writes a feed_inbox row for each follower in the same transaction (fanout-on-write). For larger accounts it marks the post PULL and does not enqueue thousands of inbox writes. Feed reads merge inbox rows, followed high-follower authors' PULL posts, and the current user's own posts, then sort newest first. This hybrid strategy controls write amplification while retaining a personalized feed.
+### URL routes
+- `/login`, `/signup`
+- `/home`
+- `/profile`
+- `/settings`
+- `/messages`
+- `/admin` (ADMIN only)
 
-For production, use a composite cursor (created_at + post_id), asynchronous/outbox-backed fanout workers, idempotent inbox inserts, backpressure, feed ranking, and per-user feed rebuilds. The current synchronous push path is a simple first implementation, not a claim of production scale.
+React Router owns navigation and direct page URLs. Protected routes redirect anonymous users to `/login`, retaining the originally requested path for post-login redirect. Admin routes are separately guarded in the UI and all admin actions are independently authorized in backend services.
 
-## How social data is stored
-- `community_posts`: author, campus, content, timestamps, like/comment counters and fanout mode.
-- `user_follows`: directed follower -> followee graph, unique pair.
-- `feed_inbox`: materialized per-user feed entries for PUSH posts.
-- `post_likes`: one row per (post, user), preventing duplicate likes.
-- `post_comments`: comment body, author, post and timestamp.
-- `conversations`, `conversation_members`, `direct_messages`: direct messaging and membership ACL.
-- `user_settings`: profile visibility, message privacy and notification preferences.
-- `moderation_actions`: append-only audit trail of admin moderation actions.
+## Backend structure
+```
+backend/src/main/java/com/collegedaddy/
+  config/SecurityConfig.java
+  security/JwtAuthenticationFilter.java
+  domain/CampusStudent.java
+  controller/
+    AuthController.java
+    ProfileController.java
+    FeedController.java
+    SocialController.java
+    MessageController.java
+    SettingsController.java
+    AdminController.java
+    ApiExceptionHandler.java
+  service/
+    AuthService.java
+    ProfileService.java
+    FeedService.java
+    SocialService.java
+    MessageService.java
+    SettingsService.java
+    AdminService.java
+    feed/
+      FeedDistributionStrategy.java
+      PushFanoutStrategy.java
+      PullFanoutStrategy.java
+      FeedStrategyFactory.java
+  repository/
+    UserRepository.java / JdbcUserRepository.java
+    FeedRepository.java / JdbcFeedRepository.java
+    SocialRepository.java / JdbcSocialRepository.java
+    MessageRepository.java / JdbcMessageRepository.java
+    AdminRepository.java / JdbcAdminRepository.java
+```
 
-Likes and comments are separate normalized records; counters on community_posts are denormalized for fast feed cards and updated in the same request transaction. Messages are persisted in direct_messages and only conversation members can read or send them.
+## SOLID and patterns
+- **Single Responsibility:** HTTP controllers only validate/translate HTTP; services own business use cases; repositories own SQL persistence.
+- **Open/Closed:** feed distribution can gain new strategies without rewriting feed orchestration.
+- **Liskov Substitution:** JDBC implementations satisfy repository/strategy contracts and can be replaced by alternate adapters.
+- **Interface Segregation:** focused repositories split users, feed, social, messages and moderation.
+- **Dependency Inversion:** services depend on repository interfaces, not JdbcTemplate or concrete adapters.
+- **Repository pattern:** persistence is abstracted behind interfaces and JDBC adapters.
+- **Strategy + Factory:** PushFanoutStrategy and PullFanoutStrategy are selected by FeedStrategyFactory using follower count.
+- **Service Layer:** each domain has a dedicated application service.
+- **DTO pattern:** request records isolate and validate HTTP input.
+- **Dependency Injection:** Spring wires components through constructors.
 
-## RBAC
-- `STUDENT`: normal authenticated account.
-- `ADMIN`: admin console and moderation endpoints.
-- Signup always creates STUDENT. Never accept a role from the public signup payload.
-- To promote a trusted account locally, update its role through a controlled database/admin provisioning process:
-  `UPDATE students SET role='ADMIN' WHERE email='admin@your-campus-domain';`
-- The API obtains the role from the database-backed JWT authentication principal. Admin endpoints additionally enforce ADMIN on the server. Suspended accounts are rejected by the JWT filter.
+## Feed scaling
+FeedService delegates fanout behavior to the strategy selected by FeedStrategyFactory:
+- up to 5,000 followers: push post IDs into followers' feed_inbox;
+- above 5,000 followers: pull posts at read time and merge with inbox results.
 
-## Local seed data
-- Demo University: `students.demo.edu`
-- IIT Delhi: `iitd.ac.in`
-- BITS Pilani: `pilani.bits-pilani.ac.in`
+The current push strategy writes synchronously inside the request transaction. For production-scale fanout, replace it with an outbox + Kafka worker, idempotent consumers, retries and backpressure. Feed cursors should eventually use the compound key (created_at, post_id).
 
-Use a university email on signup. Demo credentials/secrets in Docker Compose are for local development only.
+## Database
+V1 and V2 Flyway migrations define university tenants, student accounts, listings, posts, follow graph, feed inbox, likes, comments, conversations, members, direct messages, settings and moderation audit records.
 
-## Production hardening still required
-Configure secure secret management, HTTPS, email/OTP verification, rate limiting, abuse reporting, image/object storage, virus scanning, message delivery via WebSocket/SSE, outbox + Kafka fanout, database backups, observability and privacy/data-retention workflows. The current message UI uses REST polling-on-open, not realtime WebSockets. Image attachment UI is intentionally marked as coming soon because upload/storage is not implemented yet.
+## Security notes
+- Public signup always creates STUDENT; it never accepts a role from the request.
+- JWT filter reloads active account and role from PostgreSQL.
+- Admin service verifies ADMIN before moderation operations.
+- Conversation repository checks membership before reading or sending messages.
+- Tenant checks apply to profile visibility, follows, social actions and messaging.
+- Configure production secrets, university email verification, rate limits, CORS allowlists and HTTPS before deployment.
+
+## Known next steps
+Add integration tests, realtime WebSockets, durable async fanout, media/object storage, notification delivery, transactional conversation creation, cursor pagination with tie-breakers, search indexing, audit/reporting workflows, observability and load testing. The present code is a modular monolith foundation; it has not yet been certified by a CI build or production load test.
