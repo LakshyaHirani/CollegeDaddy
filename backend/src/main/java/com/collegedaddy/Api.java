@@ -20,6 +20,9 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.*;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.cors.CorsConfiguration;
+import org.springframework.web.cors.CorsConfigurationSource;
+import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 import org.springframework.web.filter.OncePerRequestFilter;
 import org.springframework.web.server.ResponseStatusException;
 import javax.crypto.SecretKey;
@@ -31,19 +34,20 @@ import java.util.*;
 class AppSecurity {
  @Bean SecretKey signingKey(@Value("${app.jwt.secret}")String secret){return Keys.hmacShaKeyFor(Decoders.BASE64.decode(secret));}
  @Bean PasswordEncoder passwordEncoder(){return new BCryptPasswordEncoder(12);}
+ @Bean CorsConfigurationSource corsConfigurationSource(){CorsConfiguration c=new CorsConfiguration();c.setAllowedOrigins(List.of("http://localhost:5173"));c.setAllowedMethods(List.of("GET","POST","PATCH","PUT","DELETE","OPTIONS"));c.setAllowedHeaders(List.of("Authorization","Content-Type"));c.setAllowCredentials(true);UrlBasedCorsConfigurationSource s=new UrlBasedCorsConfigurationSource();s.registerCorsConfiguration("/**",c);return s;}
  @Bean SecurityFilterChain security(HttpSecurity http,JdbcTemplate db,SecretKey key)throws Exception{
   OncePerRequestFilter jwt=new OncePerRequestFilter(){
    protected void doFilterInternal(HttpServletRequest req,HttpServletResponse res,FilterChain chain)throws ServletException,IOException{
     String h=req.getHeader("Authorization");
     if(h!=null&&h.startsWith("Bearer "))try{
      var claims=Jwts.parser().verifyWith(key).build().parseSignedClaims(h.substring(7)).getPayload();
-     var rows=db.queryForList("select id,university_id,email,full_name,role from students where id=?::uuid",claims.getSubject());
+     var rows=db.queryForList("select id,university_id,email,full_name,role from students where id=?::uuid and account_status='ACTIVE'",claims.getSubject());
      if(!rows.isEmpty()){var row=rows.get(0);var principal=new CampusStudent(row.get("id").toString(),row.get("university_id").toString(),row.get("email").toString(),row.get("full_name").toString(),row.get("role").toString());var auth=new UsernamePasswordAuthenticationToken(principal,null,List.of(new SimpleGrantedAuthority("ROLE_"+principal.role())));org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(auth);}
     }catch(RuntimeException ignored){}
     chain.doFilter(req,res);
    }
   };
-  return http.csrf(c->c.disable()).sessionManagement(s->s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+  return http.cors(c->c.configurationSource(corsConfigurationSource())).csrf(c->c.disable()).sessionManagement(s->s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
    .authorizeHttpRequests(a->a.requestMatchers("/api/v1/auth/**","/actuator/health").permitAll().requestMatchers(HttpMethod.GET,"/api/v1/**").permitAll().anyRequest().authenticated())
    .addFilterBefore(jwt,UsernamePasswordAuthenticationFilter.class).build();
  }
