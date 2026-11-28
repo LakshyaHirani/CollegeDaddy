@@ -30,7 +30,7 @@ jobs:
           npx prettier
           --plugin=prettier-plugin-java
           --write
-          "**/*.{java,ts,tsx,css,json,md,yml,yaml,xml}"
+          "**/*.{java,ts,tsx,css,json,md,yml,yaml}"
           --ignore-path .gitignore
 
       - name: Commit formatting changes
