@@ -1,0 +1,12 @@
+CREATE EXTENSION IF NOT EXISTS pgcrypto;
+CREATE TABLE universities(id UUID PRIMARY KEY DEFAULT gen_random_uuid(),slug VARCHAR(80) UNIQUE NOT NULL,name VARCHAR(180) NOT NULL,email_domain VARCHAR(180) NOT NULL,active BOOLEAN NOT NULL DEFAULT TRUE);
+CREATE TABLE students(id UUID PRIMARY KEY DEFAULT gen_random_uuid(),university_id UUID NOT NULL REFERENCES universities(id),email VARCHAR(254) NOT NULL,password_hash VARCHAR(100) NOT NULL,full_name VARCHAR(120) NOT NULL,role VARCHAR(24) NOT NULL DEFAULT 'STUDENT',created_at TIMESTAMPTZ NOT NULL DEFAULT now(),UNIQUE(university_id,email));
+CREATE INDEX idx_students_email ON students(email);
+CREATE TABLE listings(id UUID PRIMARY KEY DEFAULT gen_random_uuid(),university_id UUID NOT NULL REFERENCES universities(id),student_id UUID NOT NULL REFERENCES students(id),title VARCHAR(140) NOT NULL,description VARCHAR(3000) NOT NULL,price NUMERIC(12,2) NOT NULL CHECK(price>0),category VARCHAR(40) NOT NULL,status VARCHAR(20) NOT NULL DEFAULT 'ACTIVE',created_at TIMESTAMPTZ NOT NULL DEFAULT now());
+CREATE INDEX idx_listings_tenant_created ON listings(university_id,created_at DESC);
+CREATE INDEX idx_listings_tenant_category ON listings(university_id,category,status);
+CREATE TABLE community_posts(id UUID PRIMARY KEY DEFAULT gen_random_uuid(),university_id UUID NOT NULL REFERENCES universities(id),student_id UUID NOT NULL REFERENCES students(id),content VARCHAR(3000) NOT NULL,created_at TIMESTAMPTZ NOT NULL DEFAULT now());
+CREATE INDEX idx_posts_tenant_created ON community_posts(university_id,created_at DESC);
+CREATE TABLE announcements(id UUID PRIMARY KEY DEFAULT gen_random_uuid(),university_id UUID NOT NULL REFERENCES universities(id),title VARCHAR(180) NOT NULL,body VARCHAR(4000) NOT NULL,pinned BOOLEAN NOT NULL DEFAULT FALSE,created_at TIMESTAMPTZ NOT NULL DEFAULT now());
+CREATE INDEX idx_announcements_tenant_created ON announcements(university_id,pinned DESC,created_at DESC);
+INSERT INTO universities(slug,name,email_domain) VALUES('demo-university','Demo University','students.demo.edu'),('iit-delhi','Indian Institute of Technology Delhi','iitd.ac.in'),('bits-pilani','BITS Pilani','pilani.bits-pilani.ac.in') ON CONFLICT DO NOTHING;

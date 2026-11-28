@@ -1,0 +1,12 @@
+server.port: 8080
+spring:
+  application.name: collegedaddy-api
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/collegedaddy}
+    username: ${SPRING_DATASOURCE_USERNAME:college}
+    password: ${SPRING_DATASOURCE_PASSWORD:college_dev_password}
+  flyway.enabled: true
+management.endpoints.web.exposure.include: health,info
+app.jwt:
+  secret: ${JWT_SECRET:Y29sbGVnZWRhZGR5LWRldi1zZWNyZXQta2V5LW11c3QtYmUtMzItYnl0ZXM=}
+  expiration-ms: 86400000
