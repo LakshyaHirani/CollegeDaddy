@@ -1,0 +1,47 @@
+name: Format source code
+
+on:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: write
+
+jobs:
+  format:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: true
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install formatters
+        run: npm install --no-save prettier@3 prettier-plugin-java
+
+      - name: Format source files
+        run: >
+          npx prettier
+          --plugin=prettier-plugin-java
+          --write
+          "**/*.{java,ts,tsx,css,json,md,yml,yaml,xml}"
+          --ignore-path .gitignore
+
+      - name: Commit formatting changes
+        run: |
+          if git diff --quiet; then
+            echo "All supported source files are already formatted."
+            exit 0
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add .
+          git commit -m "style: format source files"
+          git push
