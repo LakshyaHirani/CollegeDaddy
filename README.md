@@ -3,6 +3,7 @@
 University-first student marketplace and campus social network.
 
 ## Stack
+
 - React 18 + TypeScript + Vite + React Router
 - Java 21 + Spring Boot 3
 - PostgreSQL + Flyway
@@ -10,12 +11,15 @@ University-first student marketplace and campus social network.
 - Docker Compose
 
 ## Run
+
 ```bash
 docker compose up --build
 ```
+
 Frontend: http://localhost:5173 · API: http://localhost:8080
 
 ## Frontend structure
+
 ```
 frontend/src/
   api/http.ts                 # Shared typed HTTP client
@@ -37,6 +41,7 @@ frontend/src/
 ```
 
 ### URL routes
+
 - `/login`, `/signup`
 - `/home`
 - `/profile`
@@ -47,6 +52,7 @@ frontend/src/
 React Router owns navigation and direct page URLs. Protected routes redirect anonymous users to `/login`, retaining the originally requested path for post-login redirect. Admin routes are separately guarded in the UI and all admin actions are independently authorized in backend services.
 
 ## Backend structure
+
 ```
 backend/src/main/java/com/collegedaddy/
   config/SecurityConfig.java
@@ -83,6 +89,7 @@ backend/src/main/java/com/collegedaddy/
 ```
 
 ## SOLID and patterns
+
 - **Single Responsibility:** HTTP controllers only validate/translate HTTP; services own business use cases; repositories own SQL persistence.
 - **Open/Closed:** feed distribution can gain new strategies without rewriting feed orchestration.
 - **Liskov Substitution:** JDBC implementations satisfy repository/strategy contracts and can be replaced by alternate adapters.
@@ -95,16 +102,20 @@ backend/src/main/java/com/collegedaddy/
 - **Dependency Injection:** Spring wires components through constructors.
 
 ## Feed scaling
+
 FeedService delegates fanout behavior to the strategy selected by FeedStrategyFactory:
+
 - up to 5,000 followers: push post IDs into followers' feed_inbox;
 - above 5,000 followers: pull posts at read time and merge with inbox results.
 
 The current push strategy writes synchronously inside the request transaction. For production-scale fanout, replace it with an outbox + Kafka worker, idempotent consumers, retries and backpressure. Feed cursors should eventually use the compound key (created_at, post_id).
 
 ## Database
+
 V1 and V2 Flyway migrations define university tenants, student accounts, listings, posts, follow graph, feed inbox, likes, comments, conversations, members, direct messages, settings and moderation audit records.
 
 ## Security notes
+
 - Public signup always creates STUDENT; it never accepts a role from the request.
 - JWT filter reloads active account and role from PostgreSQL.
 - Admin service verifies ADMIN before moderation operations.
@@ -113,4 +124,5 @@ V1 and V2 Flyway migrations define university tenants, student accounts, listing
 - Configure production secrets, university email verification, rate limits, CORS allowlists and HTTPS before deployment.
 
 ## Known next steps
+
 Add integration tests, realtime WebSockets, durable async fanout, media/object storage, notification delivery, transactional conversation creation, cursor pagination with tie-breakers, search indexing, audit/reporting workflows, observability and load testing. The present code is a modular monolith foundation; it has not yet been certified by a CI build or production load test.

@@ -21,7 +21,7 @@ services:
       JWT_SECRET: Y29sbGVnZWRhZGR5LWRldi1zZWNyZXQta2V5LW11c3QtYmUtMzItYnl0ZXM=
     ports: ["8080:8080"]
     depends_on:
-      db: {condition: service_healthy}
+      db: { condition: service_healthy }
   web:
     build: ./frontend
     ports: ["5173:5173"]
